@@ -21,7 +21,7 @@ pub fn crop(frame: &RgbaFrame, x: u32, y: u32, width: u32, height: u32) -> RgbaF
 /// Adjusts brightness (`-1.0..=1.0`) and contrast (`0.0..=3.0`) in place.
 pub fn brightness_contrast(frame: &mut RgbaFrame, brightness: f32, contrast: f32) {
     let b = brightness * 255.0;
-    for px in frame.data.chunks_exact_mut(4) {
+    for px in frame.data.as_chunks_mut::<4>().0 {
         for ch in &mut px[..3] {
             let v = ((*ch as f32 - 128.0) * contrast + 128.0 + b).round();
             *ch = v.clamp(0.0, 255.0) as u8;
@@ -32,7 +32,7 @@ pub fn brightness_contrast(frame: &mut RgbaFrame, brightness: f32, contrast: f32
 /// Applies chroma key (e.g. green screen) by setting matching pixels' alpha to 0.
 pub fn chroma_key(frame: &mut RgbaFrame, key: Color, threshold: u8) {
     let thr = threshold as i32;
-    for px in frame.data.chunks_exact_mut(4) {
+    for px in frame.data.as_chunks_mut::<4>().0 {
         let dr = (px[0] as i32 - key.r as i32).abs();
         let dg = (px[1] as i32 - key.g as i32).abs();
         let db = (px[2] as i32 - key.b as i32).abs();

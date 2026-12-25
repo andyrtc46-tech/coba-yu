@@ -13,7 +13,7 @@ pub fn write_ppm(path: impl AsRef<Path>, frame: &RgbaFrame) -> io::Result<()> {
     write!(file, "P6\n{} {}\n255\n", frame.width, frame.height)?;
 
     let mut rgb = Vec::with_capacity((frame.width as usize) * (frame.height as usize) * 3);
-    for px in frame.data.chunks_exact(4) {
+    for px in frame.data.as_chunks::<4>().0 {
         rgb.push(px[0]);
         rgb.push(px[1]);
         rgb.push(px[2]);

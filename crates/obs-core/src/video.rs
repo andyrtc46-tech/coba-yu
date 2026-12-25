@@ -42,7 +42,7 @@ impl RgbaFrame {
     }
 
     pub fn clear(&mut self, fill: Color) {
-        for px in self.data.chunks_exact_mut(4) {
+        for px in self.data.as_chunks_mut::<4>().0 {
             px[0] = fill.r;
             px[1] = fill.g;
             px[2] = fill.b;
