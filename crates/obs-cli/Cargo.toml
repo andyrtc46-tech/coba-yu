@@ -1,0 +1,13 @@
+[package]
+name = "obs-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLI demo for obs-rs pure Rust engine"
+
+[[bin]]
+name = "obs-rs"
+path = "src/main.rs"
+
+[dependencies]
+obs-core = { path = "../obs-core" }

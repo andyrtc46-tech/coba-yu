@@ -1,0 +1,12 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/obs-core",
+    "crates/obs-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-2.0-or-later"
+description = "Pure Rust rebuild of core OBS Studio streaming and compositing primitives"

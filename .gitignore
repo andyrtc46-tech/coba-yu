@@ -1,0 +1,6 @@
+/target
+/out
+/android/jniLibs
+*.ppm
+*.wav
+*.mp4
