@@ -66,9 +66,7 @@ pub unsafe extern "C" fn obs_core_frame_stats_record(stats: *mut FrameStats, dro
 /// # Safety
 /// `stats` must be null or a pointer returned by `obs_core_frame_stats_new`.
 #[no_mangle]
-pub unsafe extern "C" fn obs_core_frame_stats_drop_rate_permille(
-    stats: *const FrameStats,
-) -> u32 {
+pub unsafe extern "C" fn obs_core_frame_stats_drop_rate_permille(stats: *const FrameStats) -> u32 {
     stats.as_ref().map(|s| s.drop_rate_permille()).unwrap_or(0)
 }
 

@@ -1,6 +1,51 @@
 //! Scenes, scene items, and transforms.
 
+use crate::filters::{brightness_contrast, chroma_key, crop};
 use crate::source::VideoSource;
+use crate::video::{Color, RgbaFrame};
+
+/// Video filter applied to a `SceneItem` during compositing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum VideoFilter {
+    Crop {
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+    },
+    BrightnessContrast {
+        brightness: f32,
+        contrast: f32,
+    },
+    ChromaKey {
+        key: Color,
+        threshold: u8,
+    },
+}
+
+impl VideoFilter {
+    pub fn apply(&self, mut frame: RgbaFrame) -> RgbaFrame {
+        match *self {
+            VideoFilter::Crop {
+                x,
+                y,
+                width,
+                height,
+            } => crop(&frame, x, y, width, height),
+            VideoFilter::BrightnessContrast {
+                brightness,
+                contrast,
+            } => {
+                brightness_contrast(&mut frame, brightness, contrast);
+                frame
+            }
+            VideoFilter::ChromaKey { key, threshold } => {
+                chroma_key(&mut frame, key, threshold);
+                frame
+            }
+        }
+    }
+}
 
 /// 2D transform for placing a source on a scene canvas.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,6 +73,7 @@ pub struct SceneItem {
     pub source: Box<dyn VideoSource>,
     pub transform: Transform,
     pub visible: bool,
+    pub filters: Vec<VideoFilter>,
 }
 
 /// Collection of ordered video sources composing a scene.
@@ -54,8 +100,18 @@ impl Scene {
             source,
             transform,
             visible: true,
+            filters: Vec::new(),
         });
         id
+    }
+
+    pub fn add_filter(&mut self, id: u64, filter: VideoFilter) -> bool {
+        if let Some(item) = self.items.iter_mut().find(|i| i.id == id) {
+            item.filters.push(filter);
+            true
+        } else {
+            false
+        }
     }
 
     pub fn set_visibility(&mut self, id: u64, visible: bool) -> bool {

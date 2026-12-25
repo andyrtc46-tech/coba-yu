@@ -82,7 +82,11 @@ impl AudioMixer {
     }
 
     pub fn mix(&self, tracks: &[(&AudioChannel, &AudioBuffer)]) -> AudioBuffer {
-        let len = tracks.iter().map(|(_, b)| b.samples.len()).max().unwrap_or(0);
+        let len = tracks
+            .iter()
+            .map(|(_, b)| b.samples.len())
+            .max()
+            .unwrap_or(0);
         let mut out = vec![0.0_f32; len];
 
         for (channel, buf) in tracks {

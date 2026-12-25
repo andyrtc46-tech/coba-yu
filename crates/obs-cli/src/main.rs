@@ -2,8 +2,8 @@ use std::path::PathBuf;
 
 use obs_core::{
     write_ppm, write_wav, AudioBuffer, AudioChannel, AudioMixer, AudioSource, BitrateSwitcher,
-    Color, ColorBarsSource, Compositor, FrameStats, Scene, SineWaveSource, SolidColorSource,
-    StreamConfig, SwitcherConfig, Transform,
+    Color, ColorBarsSource, Compositor, EncodeConfig, FfmpegEncoder, FrameStats, OutputTarget,
+    PresetConfig, Scene, SineWaveSource, SolidColorSource, StreamConfig, SwitcherConfig, Transform,
 };
 
 struct CliArgs {
@@ -13,6 +13,9 @@ struct CliArgs {
     frames: usize,
     url: String,
     out_dir: Option<PathBuf>,
+    preset: Option<PathBuf>,
+    save_preset: Option<PathBuf>,
+    encode: Option<String>,
 }
 
 impl Default for CliArgs {
@@ -24,6 +27,9 @@ impl Default for CliArgs {
             frames: 8,
             url: "rtmp://live.example.com/app/stream_key".to_string(),
             out_dir: None,
+            preset: None,
+            save_preset: None,
+            encode: None,
         }
     }
 }
@@ -69,9 +75,22 @@ fn parse_args() -> Result<CliArgs, String> {
                     args.next().ok_or("missing value for --out-dir")?,
                 ));
             }
+            "--preset" => {
+                cfg.preset = Some(PathBuf::from(
+                    args.next().ok_or("missing value for --preset")?,
+                ));
+            }
+            "--save-preset" => {
+                cfg.save_preset = Some(PathBuf::from(
+                    args.next().ok_or("missing value for --save-preset")?,
+                ));
+            }
+            "--encode" => {
+                cfg.encode = Some(args.next().ok_or("missing value for --encode")?);
+            }
             "--help" | "-h" => {
                 println!(
-                    "Usage: obs-rs [--width N] [--height N] [--fps N] [--frames N] [--url URL] [--out-dir DIR]"
+                    "Usage: obs-rs [--width N] [--height N] [--fps N] [--frames N] [--url URL] [--out-dir DIR] [--preset FILE] [--save-preset FILE] [--encode OUT.mp4|URL]"
                 );
                 std::process::exit(0);
             }
@@ -82,13 +101,46 @@ fn parse_args() -> Result<CliArgs, String> {
 }
 
 fn main() {
-    let cli = match parse_args() {
+    let mut cli = match parse_args() {
         Ok(c) => c,
         Err(e) => {
             eprintln!("Argument error: {e}");
             std::process::exit(2);
         }
     };
+
+    if let Some(preset_path) = &cli.preset {
+        match PresetConfig::load_from_file(preset_path) {
+            Ok(p) => {
+                cli.width = p.width;
+                cli.height = p.height;
+                cli.fps = p.fps;
+                cli.url = p.url;
+                println!("Loaded preset: {}", preset_path.display());
+            }
+            Err(e) => {
+                eprintln!("Failed to load preset {}: {e}", preset_path.display());
+                std::process::exit(1);
+            }
+        }
+    }
+
+    if let Some(save_path) = &cli.save_preset {
+        let preset = PresetConfig {
+            width: cli.width,
+            height: cli.height,
+            fps: cli.fps,
+            bpp_milli: 100,
+            url: cli.url.clone(),
+            mic_gain_db: -3.0,
+            bgm_gain_db: -12.0,
+        };
+        if let Err(e) = preset.save_to_file(save_path) {
+            eprintln!("Failed to save preset {}: {e}", save_path.display());
+            std::process::exit(1);
+        }
+        println!("Saved preset: {}", save_path.display());
+    }
 
     let config = StreamConfig {
         width: cli.width,
@@ -123,7 +175,11 @@ fn main() {
 
     let mut scene = Scene::new("Main Scene");
     scene.add_source(
-        Box::new(ColorBarsSource::new("ColorBars", config.width, config.height)),
+        Box::new(ColorBarsSource::new(
+            "ColorBars",
+            config.width,
+            config.height,
+        )),
         Transform {
             x: 0,
             y: 0,
@@ -164,6 +220,34 @@ fn main() {
     let mut mic_src = SineWaveSource::new("MicTone", 440.0, 0.5);
     let mut bgm_src = SineWaveSource::new("BgmTone", 220.0, 0.3);
 
+    let mut encoder = if let Some(target_str) = &cli.encode {
+        if !FfmpegEncoder::is_available() {
+            eprintln!("ffmpeg not found on PATH; cannot encode to {target_str}");
+            std::process::exit(1);
+        }
+        let target = if target_str.contains("://") {
+            OutputTarget::StreamUrl(target_str.clone())
+        } else {
+            OutputTarget::Mp4File(target_str.clone())
+        };
+        let enc_cfg = EncodeConfig {
+            width: config.width,
+            height: config.height,
+            fps: config.fps,
+            bitrate_kbps: config.bitrate_kbps(),
+            target,
+        };
+        match FfmpegEncoder::start(&enc_cfg) {
+            Ok(enc) => Some(enc),
+            Err(e) => {
+                eprintln!("Failed to start ffmpeg: {e}");
+                std::process::exit(1);
+            }
+        }
+    } else {
+        None
+    };
+
     let mut all_audio = AudioBuffer {
         sample_rate: 48_000,
         channels: 2,
@@ -189,6 +273,13 @@ fn main() {
         let mixed = mixer.mix(&[(&mic_ch, &mic_buf), (&bgm_ch, &bgm_buf)]);
         all_audio.samples.extend_from_slice(&mixed.samples);
 
+        if let Some(enc) = encoder.as_mut() {
+            if let Err(e) = enc.write_frame(frame) {
+                eprintln!("Failed to write frame to ffmpeg: {e}");
+                std::process::exit(1);
+            }
+        }
+
         if let Some(dir) = &cli.out_dir {
             let path = dir.join(format!("frame_{frame_idx:04}.ppm"));
             if let Err(e) = write_ppm(&path, frame) {
@@ -210,13 +301,25 @@ fn main() {
         );
     }
 
+    if let Some(enc) = encoder {
+        if let Err(e) = enc.finish() {
+            eprintln!("ffmpeg encoding failed: {e}");
+            std::process::exit(1);
+        }
+        println!("\nEncoding finished.");
+    }
+
     if let Some(dir) = &cli.out_dir {
         let wav_path = dir.join("audio_mix.wav");
         if let Err(e) = write_wav(&wav_path, &all_audio) {
             eprintln!("Failed to write {}: {e}", wav_path.display());
             std::process::exit(1);
         }
-        println!("\nExported {} PPM frames and audio_mix.wav to {}", cli.frames, dir.display());
+        println!(
+            "\nExported {} PPM frames and audio_mix.wav to {}",
+            cli.frames,
+            dir.display()
+        );
     }
 
     println!(

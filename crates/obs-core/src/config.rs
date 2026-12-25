@@ -66,7 +66,10 @@ mod tests {
 
     #[test]
     fn test_bitrate_and_url() {
-        assert_eq!(StreamConfig::recommend_bitrate_kbps(1920, 1080, 60, 100), 12441);
+        assert_eq!(
+            StreamConfig::recommend_bitrate_kbps(1920, 1080, 60, 100),
+            12441
+        );
         assert!(StreamConfig::validate_url("rtmp://live.twitch.tv/app/key").is_ok());
         assert_eq!(
             StreamConfig::validate_url("ftp://example.com"),

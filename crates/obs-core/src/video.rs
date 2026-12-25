@@ -102,14 +102,14 @@ impl RgbaFrame {
                 self.data[d_idx] = (src.data[s_idx] as f32 * sa + self.data[d_idx] as f32 * inv)
                     .round()
                     .clamp(0.0, 255.0) as u8;
-                self.data[d_idx + 1] =
-                    (src.data[s_idx + 1] as f32 * sa + self.data[d_idx + 1] as f32 * inv)
-                        .round()
-                        .clamp(0.0, 255.0) as u8;
-                self.data[d_idx + 2] =
-                    (src.data[s_idx + 2] as f32 * sa + self.data[d_idx + 2] as f32 * inv)
-                        .round()
-                        .clamp(0.0, 255.0) as u8;
+                self.data[d_idx + 1] = (src.data[s_idx + 1] as f32 * sa
+                    + self.data[d_idx + 1] as f32 * inv)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
+                self.data[d_idx + 2] = (src.data[s_idx + 2] as f32 * sa
+                    + self.data[d_idx + 2] as f32 * inv)
+                    .round()
+                    .clamp(0.0, 255.0) as u8;
                 let da = sa + (self.data[d_idx + 3] as f32 / 255.0) * inv;
                 self.data[d_idx + 3] = (da * 255.0).round().clamp(0.0, 255.0) as u8;
             }
@@ -137,7 +137,10 @@ impl Compositor {
             if !item.visible || item.transform.opacity <= 0.0 {
                 continue;
             }
-            let src_frame = item.source.render(frame_index);
+            let mut src_frame = item.source.render(frame_index);
+            for filter in &item.filters {
+                src_frame = filter.apply(src_frame);
+            }
             self.canvas.blit_alpha(
                 &src_frame,
                 item.transform.x,

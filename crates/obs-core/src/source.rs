@@ -79,8 +79,8 @@ impl VideoSource for ColorBarsSource {
         let mut frame = RgbaFrame::new(self.width, self.height, Color::BLACK);
         let shift = (frame_index as usize) % BARS.len();
         for x in 0..self.width {
-            let bar_idx = (((x as usize) * BARS.len()) / self.width.max(1) as usize + shift)
-                % BARS.len();
+            let bar_idx =
+                (((x as usize) * BARS.len()) / self.width.max(1) as usize + shift) % BARS.len();
             let color = BARS[bar_idx];
             for y in 0..self.height {
                 frame.set_pixel(x, y, color);
